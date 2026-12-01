@@ -6,7 +6,7 @@ import struct
 import sys
 
 
-ARCHIVE = r"D:\os\eDEX-UI\resources\app.asar"
+ARCHIVE = r"D:\os\Bat-os\resources\app.asar"
 SOURCE = r"D:\os\bat-os-assistant-source"
 REPLACEMENTS = {
     "_renderer.js": os.path.join(SOURCE, "_renderer.js"),

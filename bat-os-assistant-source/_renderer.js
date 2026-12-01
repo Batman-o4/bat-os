@@ -141,14 +141,14 @@ window._loadTheme = theme => {
 };
 
 function initGraphicalErrorHandling() {
-    window.edexErrorsModals = [];
+    window.batosErrorsModals = [];
     window.onerror = (msg, path, line, col, error) => {
         let errorModal = new Modal({
             type: "error",
             title: error,
             message: `${msg}<br/>        at ${path}  ${line}:${col}`
         });
-        window.edexErrorsModals.push(errorModal);
+        window.batosErrorsModals.push(errorModal);
 
         ipc.send("log", "error", `${error}: ${msg}`);
         ipc.send("log", "debug", `at ${path} ${line}:${col}`);
@@ -244,7 +244,7 @@ function displayLine() {
 
     switch(true) {
         case i === 2:
-            bootScreen.innerHTML += `eDEX-UI Kernel version ${electron.remote.app.getVersion()} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`;
+            bootScreen.innerHTML += `Bat-os Kernel version ${electron.remote.app.getVersion()} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`;
         case i === 4:
             setTimeout(displayLine, 500);
             break;
@@ -501,7 +501,7 @@ async function initUI() {
     window.onmouseup = e => {
         if (window.keyboard.linkedToTerm && window.term[window.currentTerm]) window.term[window.currentTerm].term.focus();
     };
-    window.term[1].term.writeln("\033[1m"+`Bat-os terminal ready - eDEX-UI v${electron.remote.app.getVersion()}`+"\033[0m");
+    window.term[1].term.writeln("\033[1m"+`Bat-os terminal ready - Bat-os v${electron.remote.app.getVersion()}`+"\033[0m");
 
     await _delay(100);
 
@@ -563,7 +563,7 @@ window.focusShellTab = number => {
     if (number === 1 && !window.term[number]) {
         window.term[number] = new Terminal({ role: "client", parentId: "terminal1", port: window.settings.port || 3000 });
         window.term[number].onprocesschange = p => { document.getElementById("shell_tab1").innerHTML = `<p>TERMINAL - ${p}</p>`; };
-        window.term[number].term.writeln("\033[1m"+`Bat-os terminal ready - eDEX-UI v${electron.remote.app.getVersion()}`+"\033[0m");
+        window.term[number].term.writeln("\033[1m"+`Bat-os terminal ready - Bat-os v${electron.remote.app.getVersion()}`+"\033[0m");
     }
 
     if (number !== window.currentTerm && window.term[number]) {

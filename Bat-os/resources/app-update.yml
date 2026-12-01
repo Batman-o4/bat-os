@@ -1,0 +1,4 @@
+owner: Batman-o4
+repo: bat-os
+provider: github
+updaterCacheDirName: bat-os-updater

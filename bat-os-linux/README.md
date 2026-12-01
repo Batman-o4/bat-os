@@ -15,7 +15,7 @@ The Linux app bridge now looks for Chromium/Chrome on Linux, uses XDG folders fo
 
 This is build source, not a finished ISO. The Windows checkout does not contain a Linux Electron runtime or Linux native `node-pty` binary. Building the AppImage and ISO later requires a Linux build host and package downloads. Neither build nor hardware testing has been run yet.
 
-The current app is based on the archived eDEX-UI 2.2.8 / Electron 12.1 generation. Treat this as a development image foundation, not a secure daily-driver OS. Before daily use, update the Electron runtime/dependencies, port remaining Windows-only app operations, and review the assistant's desktop-action boundaries.
+The current app is based on the upstream 2.2.8 / Electron 12.1 generation. Treat this as a development image foundation, not a secure daily-driver OS. Before daily use, update the Electron runtime/dependencies, port remaining Windows-only app operations, and review the assistant's desktop-action boundaries.
 
 ## Build later
 

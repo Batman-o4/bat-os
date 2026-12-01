@@ -6,10 +6,11 @@ import struct
 import sys
 
 
-ARCHIVE = r"D:\os\eDEX-UI\resources\app.asar"
+ARCHIVE = r"D:\os\Bat-os\resources\app.asar"
 SOURCE = r"D:\os\bat-os-assistant-source"
 REPLACEMENTS = {
     "_renderer.js": os.path.join(SOURCE, "_renderer.js"),
+    "package.json": os.path.join(SOURCE, "package.json"),
     "ui.html": os.path.join(SOURCE, "ui.html"),
     "classes/ai_assistant.class.js": os.path.join(SOURCE, "classes", "ai_assistant.class.js"),
     "classes/desktop_platform.class.js": os.path.join(SOURCE, "classes", "desktop_platform.class.js"),

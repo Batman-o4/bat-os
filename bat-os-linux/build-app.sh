@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$ROOT/.." && pwd)"
-APP_ASAR="${BATOS_APP_ASAR:-$REPO/eDEX-UI/resources/app.asar}"
+APP_ASAR="${BATOS_APP_ASAR:-$REPO/Bat-os/resources/app.asar}"
 APP_SOURCE="${BATOS_APP_SOURCE:-$REPO/bat-os-assistant-source}"
 APP_STAGE="$ROOT/work/app"
 
