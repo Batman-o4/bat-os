@@ -1,3 +1,4 @@
+# Keep credentials out of the repository.
 **/gemini.key
 **/*.key
 **/.env
@@ -7,9 +8,3 @@
 **/*.pfx
 **/id_rsa
 **/id_ed25519
-**/__pycache__/
-**/*.py[cod]
-**/app.asar.new
-bat-os-linux/work/
-bat-os-linux/build/
-bat-os-linux/config/includes.chroot/opt/bat-os/Bat-os.AppImage

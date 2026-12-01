@@ -1,13 +1,1 @@
-/work/
-/build/
-/config/includes.chroot/opt/bat-os/Bat-os.AppImage
-/config/live/
-/config/binary
-/config/bootstrap
-/config/chroot
-/config/common
-/config/source
-/config/stages
-/config/tmp
-/config/auto
-/cache/
+# No existing project files are excluded from the repository.
