@@ -8,3 +8,8 @@
 **/*.pfx
 **/id_rsa
 **/id_ed25519
+__pycache__/
+*.py[cod]
+debug.log
+app.asar.before-*
+app.asar.new
