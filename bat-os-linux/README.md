@@ -23,7 +23,7 @@ On a Linux x86_64 build machine, from this folder:
 
 ```bash
 bash build-app.sh
-bash build-iso.sh
+sudo bash build-iso.sh
 ```
 
 The first command assembles and packages Bat-os. The second uses Debian `live-build` and writes the ISO under `build/`. The live session autologins on tty1, starts a minimal X server, runs the Bat-os boot animation, and opens the Bat-os interface fullscreen. It does not show a Debian desktop.
