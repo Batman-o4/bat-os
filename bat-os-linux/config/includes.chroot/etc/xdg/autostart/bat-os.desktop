@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Bat-os
-Comment=Start the Bat-os desktop assistant
-Exec=/usr/local/bin/bat-os
-Terminal=false
-OnlyShowIn=XFCE;
-X-GNOME-Autostart-enabled=true

@@ -207,7 +207,6 @@ window.audioManager = new AudioManager();
 // See #223
 electron.remote.app.focus();
 
-let i = 0;
 if (window.settings.nointro || window.settings.nointroOverride) {
     initGraphicalErrorHandling();
     initSystemInformationProxy();
@@ -215,62 +214,7 @@ if (window.settings.nointro || window.settings.nointroOverride) {
     document.body.setAttribute("class", "");
     waitForFonts().then(initUI);
 } else {
-    displayLine();
-}
-
-// Startup boot log
-function displayLine() {
-    let bootScreen = document.getElementById("boot_screen");
-    let log = fs.readFileSync(path.join(__dirname, "assets", "misc", "boot_log.txt")).toString().split('\n');
-
-    function isArchUser() {
-        return require("os").platform() === "linux"
-                && fs.existsSync("/etc/os-release")
-                && fs.readFileSync("/etc/os-release").toString().includes("arch");
-    }
-
-    if (typeof log[i] === "undefined") {
-        setTimeout(displayTitleScreen, 300);
-        return;
-    }
-
-    if (log[i] === "Boot Complete") {
-        window.audioManager.granted.play();
-    } else {
-        window.audioManager.stdout.play();
-    }
-    bootScreen.innerHTML += log[i]+"<br/>";
-    i++;
-
-    switch(true) {
-        case i === 2:
-            bootScreen.innerHTML += `Bat-os Kernel version ${electron.remote.app.getVersion()} boot at ${Date().toString()}; root:xnu-1699.22.73~1/RELEASE_X86_64`;
-        case i === 4:
-            setTimeout(displayLine, 500);
-            break;
-        case i > 4 && i < 25:
-            setTimeout(displayLine, 30);
-            break;
-        case i === 25:
-            setTimeout(displayLine, 400);
-            break;
-        case i === 42:
-            setTimeout(displayLine, 300);
-            break;
-        case i > 42 && i < 82:
-            setTimeout(displayLine, 25);
-            break;
-        case i === 83:
-            if (isArchUser())
-                bootScreen.innerHTML += "btw i use arch<br/>";
-            setTimeout(displayLine, 25);
-            break;
-        case i >= log.length-2 && i < log.length:
-            setTimeout(displayLine, 300);
-            break;
-        default:
-            setTimeout(displayLine, Math.pow(1 - (i/1000), 3)*25);
-    }
+    displayTitleScreen();
 }
 
 // Show "logo" and background grid

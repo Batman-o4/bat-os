@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+xset -dpms
+xset s off
+exec /usr/local/bin/bat-os

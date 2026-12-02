@@ -9,6 +9,7 @@ import sys
 ARCHIVE = r"D:\os\Bat-os\resources\app.asar"
 SOURCE = r"D:\os\bat-os-assistant-source"
 REPLACEMENTS = {
+    "_boot.js": os.path.join(SOURCE, "_boot.js"),
     "_renderer.js": os.path.join(SOURCE, "_renderer.js"),
     "package.json": os.path.join(SOURCE, "package.json"),
     "ui.html": os.path.join(SOURCE, "ui.html"),

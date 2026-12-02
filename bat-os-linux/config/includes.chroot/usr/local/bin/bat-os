@@ -5,4 +5,26 @@ if [ ! -x "$APP" ]; then
     echo "Bat-os application image is missing: $APP" >&2
     exit 1
 fi
-exec "$APP" "$@"
+
+# AppImage's FUSE mount commonly fails in live sessions. Extract once into the
+# user's writable cache and launch AppRun directly from the Bat-os session.
+CACHE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/bat-os"
+APP_ROOT="$CACHE_ROOT/appimage-root"
+mkdir -p "$CACHE_ROOT"
+if [ ! -x "$APP_ROOT/AppRun" ]; then
+    TMP_ROOT="$CACHE_ROOT/extract-$$"
+    rm -rf "$TMP_ROOT"
+    mkdir -p "$TMP_ROOT"
+    if ! (cd "$TMP_ROOT" && "$APP" --appimage-extract >/dev/null); then
+        echo "Could not extract the Bat-os application image." >&2
+        exit 1
+    fi
+    if [ ! -x "$TMP_ROOT/squashfs-root/AppRun" ]; then
+        echo "The Bat-os application image did not contain an executable AppRun." >&2
+        exit 1
+    fi
+    rm -rf "$APP_ROOT"
+    mv "$TMP_ROOT/squashfs-root" "$APP_ROOT"
+    rmdir "$TMP_ROOT"
+fi
+exec "$APP_ROOT/AppRun" "$@"

@@ -13,3 +13,9 @@ __pycache__/
 debug.log
 app.asar.before-*
 app.asar.new
+bat-os-linux/build/
+bat-os-linux/work/
+qemu-temp/
+qemu-w64-setup-*.exe
+qemu-w64-setup-*.exe.sha512
+qemu-version.txt

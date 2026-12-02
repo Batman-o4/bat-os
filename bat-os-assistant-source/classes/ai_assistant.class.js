@@ -58,6 +58,12 @@ class AIAssistant {
         this.appIndexAt = 0;
         this.pendingConfirm = null;
         this.focusTimerInterval = null;
+        this.voiceStream = null;
+        this.voiceRecorder = null;
+        this.voiceChunks = [];
+        this.voiceTimer = null;
+        this.voiceBusy = false;
+        this.speakReplies = localStorage.getItem("batos-speak-replies") === "true";
         this.modeData = {
             study: ["STUDY MODE", "A quiet focus bay for learning.", "Set a 25-minute focus block, then review one concept."],
             extreme: ["EXTREME MODE", "High-energy tactical command deck.", "Pick your top objective and start a short sprint."],
@@ -70,7 +76,7 @@ class AIAssistant {
         this.parent.innerHTML = `
             <header class="ai-topbar">
                 <div class="ai-brand"><img class="ai-mark" src="assets/models/bat-logo.svg" alt=""/><div><strong>BAT-OS INTELLIGENCE</strong><small>PERSONAL ASSISTANT / GEMINI CLOUD</small></div></div>
-                <div class="ai-header-tools"><button type="button" class="ai-focus-clock" id="aiFocusClock" hidden><span>25:00</span><small>FOCUS</small></button><button type="button" class="ai-palette-trigger" id="aiPaletteTrigger"><span>QUICK COMMAND</span><kbd>CTRL</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></button><div class="ai-core-status" id="aiCoreStatus"><i></i><span>CONNECTING TO GEMINI</span></div></div>
+                <div class="ai-header-tools"><button type="button" class="ai-focus-clock" id="aiFocusClock" hidden><span>25:00</span><small>FOCUS</small></button><button type="button" class="ai-palette-trigger" id="aiPaletteTrigger"><span>QUICK COMMAND</span><kbd>CTRL</kbd><kbd>SHIFT</kbd><kbd>SPACE</kbd></button><div class="ai-core-status" id="aiCoreStatus" role="button" tabindex="0" aria-haspopup="dialog" title="Configure Gemini"><i></i><span>CONNECTING TO GEMINI</span></div></div>
             </header>
             <nav class="ai-mode-console" aria-label="Desktop environment mode"><span>ENVIRONMENT</span><div>${Object.entries(this.modeData).map(([key, value]) => `<button type="button" data-mode="${key}">${value[0].replace(" MODE", "")}</button>`).join("")}</div></nav>
             <section class="ai-conversation">
@@ -91,9 +97,10 @@ class AIAssistant {
                 </div>
                 <form class="ai-composer" id="aiComposer">
                     <textarea id="aiInput" rows="1" aria-label="Message Bat-os assistant" placeholder="Ask your assistant anything..."></textarea>
+                    <button class="ai-mic" id="aiMic" type="button" aria-label="Start voice command" title="Speak a command. Audio is sent to Gemini for transcription."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.93V21h2v-3.07A7 7 0 0 0 19 11Z"/></svg></button>
                     <button class="ai-send" id="aiSend" type="submit" aria-label="Send message"><span>↗</span></button>
                     <button class="ai-cancel" id="aiCancel" type="button" hidden aria-label="Cancel current task">✕</button>
-                    <div class="ai-composer-foot"><span><i></i> GEMINI CLOUD SESSION</span><span>ENTER TO SEND&nbsp; · &nbsp;SHIFT + ENTER FOR NEW LINE</span></div>
+                    <div class="ai-composer-foot"><span><i></i> GEMINI CLOUD SESSION <b class="ai-voice-state" id="aiVoiceState" aria-live="polite">· VOICE IDLE</b></span><span><button class="ai-speech-toggle" id="aiSpeechToggle" type="button" aria-pressed="false">VOICE REPLY OFF</button><span class="ai-composer-hint">ENTER TO SEND&nbsp; · &nbsp;SHIFT + ENTER FOR NEW LINE</span></span></div>
                 </form>
             </section>`;
 
@@ -101,8 +108,23 @@ class AIAssistant {
         this.messages = this.parent.querySelector("#aiMessages");
         this.input = this.parent.querySelector("#aiInput");
         this.sendButton = this.parent.querySelector("#aiSend");
+        this.micButton = this.parent.querySelector("#aiMic");
+        this.voiceState = this.parent.querySelector("#aiVoiceState");
+        this.speechToggle = this.parent.querySelector("#aiSpeechToggle");
+        this.speechToggle.setAttribute("aria-pressed", String(this.speakReplies));
+        this.speechToggle.textContent = this.speakReplies ? "VOICE REPLY ON" : "VOICE REPLY OFF";
+        this.micButton.addEventListener("click", () => this.voiceBusy ? this.stopVoiceCapture() : this.startVoiceCapture());
+        this.speechToggle.addEventListener("click", () => this.toggleReplySpeech());
         this.cancelButton = this.parent.querySelector("#aiCancel");
         this.status = this.parent.querySelector("#aiCoreStatus");
+        this.createApiKeyDialog();
+        this.status.addEventListener("click", () => this.openApiKeyDialog());
+        this.status.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                this.openApiKeyDialog();
+            }
+        });
         this.focusClock = this.parent.querySelector("#aiFocusClock");
         this.focusClock.addEventListener("click", () => this.startFocusTimer(25));
         this.parent.querySelector("#aiPaletteTrigger").addEventListener("click", () => this.toggleCommandPalette());
@@ -132,8 +154,257 @@ class AIAssistant {
             if (event.detail === "enter") this.send();
         });
         this.input.addEventListener("input", () => this.resizeInput());
+        this.parent.addEventListener("keydown", event => {
+            if (event.key === "Escape" && this.busy) { event.preventDefault(); this.cancelTask(); }
+            else if (event.key === "Escape" && this.voiceRecorder?.state === "recording") { event.preventDefault(); this.cancelVoiceCapture(); }
+        });
         this.restoreFocusTimer();
         this.checkCore();
+    }
+
+    createApiKeyDialog() {
+        this.keyDialog = document.createElement("div");
+        this.keyDialog.className = "batos-key-backdrop";
+        this.keyDialog.hidden = true;
+        this.keyDialog.innerHTML = `
+            <section class="batos-key-panel" role="dialog" aria-modal="true" aria-labelledby="batosKeyTitle">
+                <header class="batos-key-head"><img src="assets/models/bat-logo.svg" alt=""/><div><small>BAT-OS // CLOUD SETUP</small><h2 id="batosKeyTitle">CONNECT GEMINI</h2></div><button type="button" class="batos-key-close" aria-label="Close">×</button></header>
+                <p class="batos-key-intro">A Gemini key enables open-ended AI replies, voice transcription, and assistant planning. Local desktop commands still work without one.</p>
+                <form class="batos-key-form">
+                    <label for="batosGeminiKey">GEMINI API KEY</label>
+                    <input id="batosGeminiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your Google AI Studio key" required />
+                    <p class="batos-key-privacy">The key is saved in this device’s Bat-os settings and sent to Google’s Gemini API over HTTPS when you chat. Bat-os does not send it to its developers.</p>
+                    <a class="batos-key-link" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">CREATE OR MANAGE A GEMINI KEY ↗</a>
+                    <p class="batos-key-feedback" role="status" aria-live="polite"></p>
+                    <footer><button type="button" class="batos-key-remove" hidden>REMOVE SAVED KEY</button><span></span><button type="button" class="batos-key-cancel">CANCEL</button><button type="submit" class="batos-key-save">SAVE &amp; TEST</button></footer>
+                </form>
+            </section>`;
+        document.body.appendChild(this.keyDialog);
+        this.keyInput = this.keyDialog.querySelector("#batosGeminiKey");
+        this.keyFeedback = this.keyDialog.querySelector(".batos-key-feedback");
+        this.keySaveButton = this.keyDialog.querySelector(".batos-key-save");
+        this.keyRemoveButton = this.keyDialog.querySelector(".batos-key-remove");
+        this.keyDialog.querySelector(".batos-key-form").addEventListener("submit", event => {
+            event.preventDefault();
+            this.saveAndTestApiKey();
+        });
+        this.keyDialog.querySelector(".batos-key-close").addEventListener("click", () => this.closeApiKeyDialog());
+        this.keyDialog.querySelector(".batos-key-cancel").addEventListener("click", () => this.closeApiKeyDialog());
+        this.keyDialog.addEventListener("mousedown", event => { if (event.target === this.keyDialog) this.closeApiKeyDialog(); });
+        this.keyDialog.addEventListener("keydown", event => { if (event.key === "Escape") { event.preventDefault(); this.closeApiKeyDialog(); } });
+        this.keyRemoveButton.addEventListener("click", () => this.removeApiKey());
+    }
+
+    openApiKeyDialog() {
+        this.keyDialog.hidden = false;
+        this.keyInput.value = "";
+        this.keyInput.placeholder = this.apiKey ? "A key is saved. Paste here to replace it." : "Paste your Google AI Studio key";
+        this.keyRemoveButton.hidden = !this.apiKey;
+        this.keyFeedback.textContent = "";
+        this.keyFeedback.classList.remove("error", "success");
+        const accent = getComputedStyle(this.parent);
+        this.keyDialog.style.setProperty("--palette-rgb", `${accent.getPropertyValue("--color_r").trim() || 69},${accent.getPropertyValue("--color_g").trim() || 220},${accent.getPropertyValue("--color_b").trim() || 242}`);
+        requestAnimationFrame(() => this.keyInput.focus());
+    }
+
+    closeApiKeyDialog() {
+        if (!this.keyDialog || this.keySaveButton.disabled) return;
+        this.keyDialog.hidden = true;
+        this.keyInput.value = "";
+        this.status.focus();
+    }
+
+    persistApiKey(key) {
+        const directory = path.join(desktopPlatform.configDirectory(), "Bat-os");
+        const keyPath = path.join(directory, "gemini.key");
+        fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+        fs.writeFileSync(keyPath, `${key.trim()}\n`, { encoding: "utf8", mode: 0o600 });
+        if (process.platform !== "win32") fs.chmodSync(keyPath, 0o600);
+    }
+
+    async saveAndTestApiKey() {
+        const key = this.keyInput.value.trim();
+        if (!key || this.keySaveButton.disabled) return;
+        this.keySaveButton.disabled = true;
+        this.keyRemoveButton.disabled = true;
+        this.keyFeedback.classList.remove("error", "success");
+        this.keyFeedback.textContent = "Saving locally and checking the Gemini connection…";
+        this.setStatus("CHECKING GEMINI KEY", false);
+        try {
+            this.persistApiKey(key);
+            this.apiKey = key;
+            const reply = await this.requestGemini([{ role: "user", content: "Reply with OK only." }]);
+            if (Array.isArray(reply) || !String(reply || "").trim()) throw new Error("Gemini returned an empty check response.");
+            this.setStatus("GEMINI CLOUD READY", true);
+            this.keyFeedback.classList.add("success");
+            this.keyFeedback.textContent = "Connected. The key is saved on this device.";
+            const intro = this.parent.querySelector(".ai-intro-copy");
+            if (intro) intro.textContent = "Your cloud intelligence link is ready. Ask a question, explore an idea, or get help with your next task.";
+            setTimeout(() => this.closeApiKeyDialog(), 650);
+        } catch (error) {
+            this.setStatus("GEMINI CONNECTION ERROR", false);
+            this.keyFeedback.classList.add("error");
+            this.keyFeedback.textContent = `The key was saved locally, but Gemini did not connect: ${String(error.message || "Connection failed").slice(0, 180)}. Check the key, internet connection, and API quota.`;
+        } finally {
+            this.keySaveButton.disabled = false;
+            this.keyRemoveButton.disabled = false;
+        }
+    }
+
+    removeApiKey() {
+        if (!this.apiKey || !window.confirm("Remove the saved Gemini API key from this device?")) return;
+        const keyPath = path.join(desktopPlatform.configDirectory(), "Bat-os", "gemini.key");
+        try { fs.unlinkSync(keyPath); } catch (error) {
+            this.keyFeedback.classList.add("error");
+            this.keyFeedback.textContent = `Could not remove the saved key: ${error.message}`;
+            return;
+        }
+        this.apiKey = "";
+        this.setStatus("GEMINI KEY NEEDED", false);
+        const intro = this.parent.querySelector(".ai-intro-copy");
+        if (intro) intro.textContent = "Gemini needs a key for open-ended answers. Local desktop commands still work; select the status above to connect.";
+        this.keyDialog.hidden = true;
+    }
+
+    localCapabilitiesSummary() {
+        return "I can answer open-ended questions with Gemini after you connect a key. Locally, I can search filenames in Desktop, Documents, Downloads, and Pictures; open safe files and user folders; launch installed apps; start the Bat-os browser; search Google, YouTube, or public Instagram results; open public websites; inspect visible page text and links; and run a Study workspace with a 25-minute timer and saved topics. I can also find your newest screenshot, show Bat-os action history, and save desktop routines. Voice input and spoken replies are available in the assistant. On Linux, closing apps is not enabled. I do not read file contents for filename search, handle passwords or payment fields, post messages, or run unrestricted shell commands. Select GEMINI KEY NEEDED above to connect cloud replies.";
+    }
+
+    isCapabilityQuestion(text) {
+        return /\b(?:what can you do|what can you help me with|what can i ask you|what features do you have|show (?:me )?(?:your )?capabilities|help me use bat-os)\b/i.test(String(text || ""));
+    }
+
+    setVoiceState(label, state = "") {
+        this.voiceState.textContent = `· ${label}`;
+        this.micButton.classList.toggle("recording", state === "recording");
+        this.micButton.classList.toggle("transcribing", state === "transcribing");
+        this.micButton.setAttribute("aria-pressed", String(state === "recording"));
+        this.micButton.setAttribute("aria-label", state === "recording" ? "Stop recording and transcribe" : "Start voice command");
+    }
+
+    async startVoiceCapture() {
+        if (this.busy || this.voiceBusy) return;
+        if (!this.apiKey) {
+            this.setVoiceState("ADD GEMINI KEY TO ENABLE VOICE");
+            return;
+        }
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+            this.setVoiceState("MICROPHONE CAPTURE UNAVAILABLE");
+            return;
+        }
+        this.voiceBusy = true;
+        this.voiceCancelled = false;
+        this.setVoiceState("REQUESTING MICROPHONE", "requesting");
+        this.micButton.disabled = true;
+        try {
+            this.voiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+            const options = {};
+            if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) options.mimeType = "audio/webm;codecs=opus";
+            else if (MediaRecorder.isTypeSupported("audio/webm")) options.mimeType = "audio/webm";
+            this.voiceRecorder = new MediaRecorder(this.voiceStream, options);
+            this.voiceChunks = [];
+            this.voiceRecorder.ondataavailable = event => { if (event.data?.size) this.voiceChunks.push(event.data); };
+            this.voiceRecorder.onerror = () => this.cancelVoiceCapture("RECORDING ERROR");
+            this.voiceRecorder.onstop = () => {
+                const blob = new Blob(this.voiceChunks, { type: this.voiceRecorder?.mimeType || "audio/webm" });
+                this.voiceChunks = [];
+                this.stopVoiceTracks();
+                if (this.voiceCancelled) return;
+                this.transcribeVoice(blob);
+            };
+            this.voiceRecorder.start(500);
+            this.micButton.disabled = false;
+            this.setVoiceState("LISTENING · TAP MIC WHEN DONE", "recording");
+            this.voiceTimer = setTimeout(() => {
+                if (this.voiceRecorder?.state === "recording") {
+                    this.setVoiceState("TIME LIMIT · TRANSCRIBING", "transcribing");
+                    this.micButton.disabled = true;
+                    this.voiceRecorder.stop();
+                }
+            }, 20000);
+        } catch (error) {
+            this.voiceBusy = false;
+            this.micButton.disabled = false;
+            this.stopVoiceTracks();
+            const denied = error?.name === "NotAllowedError" || error?.name === "PermissionDeniedError";
+            this.setVoiceState(denied ? "MIC PERMISSION BLOCKED · CHECK WINDOWS SETTINGS" : "MICROPHONE UNAVAILABLE");
+        }
+    }
+
+    stopVoiceCapture() {
+        clearTimeout(this.voiceTimer);
+        this.voiceTimer = null;
+        if (this.voiceRecorder?.state === "recording") {
+            this.setVoiceState("TRANSCRIBING WITH GEMINI", "transcribing");
+            this.micButton.disabled = true;
+            this.voiceRecorder.stop();
+        }
+    }
+
+    cancelVoiceCapture(label = "VOICE CANCELLED") {
+        clearTimeout(this.voiceTimer);
+        this.voiceTimer = null;
+        this.voiceCancelled = true;
+        if (this.voiceRecorder?.state === "recording") this.voiceRecorder.stop();
+        this.voiceChunks = [];
+        this.voiceBusy = false;
+        this.micButton.disabled = false;
+        this.stopVoiceTracks();
+        this.setVoiceState(label);
+    }
+
+    stopVoiceTracks() {
+        if (this.voiceStream) this.voiceStream.getTracks().forEach(track => track.stop());
+        this.voiceStream = null;
+        clearTimeout(this.voiceTimer);
+        this.voiceTimer = null;
+    }
+
+    async transcribeVoice(blob) {
+        try {
+            if (!blob.size) throw new Error("No speech was captured. Try again closer to the microphone.");
+            if (blob.size > 2_000_000) throw new Error("Recording was too large. Keep voice commands under 20 seconds and try again.");
+            const audio = Buffer.from(await blob.arrayBuffer()).toString("base64");
+            this.setVoiceState("TRANSCRIBING WITH GEMINI", "transcribing");
+            const transcript = await this.requestGemini([{
+                role: "user",
+                parts: [
+                    { inlineData: { mimeType: blob.type || "audio/webm", data: audio } },
+                    { text: "Transcribe the user's speech exactly. Return only the words spoken, without answering, interpreting, or adding punctuation beyond a normal transcript." }
+                ]
+            }]);
+            const text = String(transcript || "").trim().replace(/^['\"`]|['\"`]$/g, "");
+            if (!text) throw new Error("I couldn't hear a clear command. Try again.");
+            this.input.value = text;
+            this.resizeInput();
+            this.setVoiceState("HEARD · SENDING COMMAND");
+            await this.send();
+            this.setVoiceState("VOICE IDLE");
+        } catch (error) {
+            this.setVoiceState(error.source === "gemini" ? "TRANSCRIPTION FAILED · CHECK CONNECTION OR QUOTA" : String(error.message || "VOICE INPUT FAILED").toUpperCase().slice(0, 72));
+        } finally {
+            this.voiceBusy = false;
+            this.micButton.disabled = false;
+            this.voiceRecorder = null;
+            this.voiceChunks = [];
+        }
+    }
+
+    toggleReplySpeech() {
+        this.speakReplies = !this.speakReplies;
+        localStorage.setItem("batos-speak-replies", String(this.speakReplies));
+        this.speechToggle.setAttribute("aria-pressed", String(this.speakReplies));
+        this.speechToggle.textContent = this.speakReplies ? "VOICE REPLY ON" : "VOICE REPLY OFF";
+        if (!this.speakReplies && window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+
+    speakReply(text) {
+        if (!this.speakReplies || !window.speechSynthesis || !window.SpeechSynthesisUtterance || !text) return;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(String(text).slice(0, 1800));
+        utterance.rate = 1;
+        utterance.pitch = 0.96;
+        window.speechSynthesis.speak(utterance);
     }
 
     createCommandPalette() {
@@ -487,7 +758,9 @@ class AIAssistant {
     }
 
     async checkCore() {
-        this.setStatus(this.apiKey ? "GEMINI CLOUD READY" : "GEMINI KEY MISSING", !!this.apiKey);
+        this.setStatus(this.apiKey ? "GEMINI CLOUD READY" : "GEMINI KEY NEEDED", !!this.apiKey);
+        const intro = this.parent.querySelector(".ai-intro-copy");
+        if (!this.apiKey && intro) intro.textContent = "Connect a Gemini key for open-ended AI replies. Local desktop commands still work; select the status above to connect.";
     }
 
     setStatus(label, ready) {
@@ -1322,7 +1595,10 @@ class AIAssistant {
             this.activeTask = { command:text, startedAt:Date.now(), actions:[] };
             const parsedTools = this.parseDirectTasks(text);
             let pendingTools;
-            if (parsedTools.length) pendingTools = parsedTools;
+            if (this.isCapabilityQuestion(text)) {
+                reply = this.localCapabilitiesSummary();
+                pendingTools = [];
+            } else if (parsedTools.length) pendingTools = parsedTools;
             else if (!this.apiKey) {
                 const error = new Error("Gemini API key is missing from Bat-os user data. Desktop commands such as opening apps, folders, or a web search still run locally.");
                 error.source = "gemini";
@@ -1401,6 +1677,7 @@ class AIAssistant {
             this.updateProgress(message, 3);
             this.setStatus(usedGemini ? "GEMINI CLOUD READY" : "LOCAL TASK COMPLETE", true);
             this.finishTask(true);
+            this.speakReply(reply);
         } catch (error) {
             const lastResult = completedToolResults[completedToolResults.length - 1];
             if (error.cancelled) {

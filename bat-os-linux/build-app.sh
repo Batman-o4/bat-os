@@ -13,5 +13,5 @@ python3 "$ROOT/prepare_linux_app.py" \
   --output "$APP_STAGE"
 
 cd "$APP_STAGE"
-npm install --no-audit --no-fund
-npm run build:linux
+npm install --no-audit --no-fund --ignore-scripts
+npm_config_openssl_fips='' npm run build:linux

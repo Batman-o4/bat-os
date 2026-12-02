@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_IMAGE="${BATOS_APPIMAGE:-$ROOT/work/app/dist/Bat-os-Linux-x64.AppImage}"
+APP_IMAGE="${BATOS_APPIMAGE:-$ROOT/work/app/dist/Bat-os-Linux-x86_64.AppImage}"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
   echo "Build the ISO on a Linux host with Debian live-build installed." >&2
@@ -18,6 +18,7 @@ if [[ ! -f "$APP_IMAGE" ]]; then
 fi
 
 mkdir -p "$ROOT/config/includes.chroot/opt/bat-os" "$ROOT/build"
+chmod 0755 "$ROOT/config/includes.chroot/usr/local/bin/bat-os" "$ROOT/config/includes.chroot/usr/local/bin/bat-os-session"
 install -m 0755 "$APP_IMAGE" "$ROOT/config/includes.chroot/opt/bat-os/Bat-os.AppImage"
 cd "$ROOT"
 lb config \
@@ -26,7 +27,7 @@ lb config \
   --binary-images iso-hybrid \
   --debian-installer live \
   --archive-areas "main contrib non-free-firmware" \
-  --bootappend-live "boot=live components username=batman hostname=bat-os"
+  --bootappend-live "boot=live components username=batman hostname=bat-os quiet splash loglevel=0 systemd.show_status=false vt.global_cursor_default=0"
 lb build
 mkdir -p "$ROOT/build"
 find "$ROOT" -maxdepth 1 -type f -name '*.iso' -exec mv -f {} "$ROOT/build/Bat-os-amd64.iso" \;
