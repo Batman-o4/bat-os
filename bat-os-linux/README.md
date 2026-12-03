@@ -6,10 +6,12 @@ Bat-os boots on the Linux kernel and uses the kernel's scheduler, threading, mem
 
 - `prepare_linux_app.py` assembles the current customized app from the installed ASAR plus `bat-os-assistant-source`, then adds Linux packaging metadata.
 - `build-app.sh` builds a Linux AppImage on a Linux build host.
-- `build-iso.sh` places that AppImage in a Debian Live filesystem and creates a bootable x86_64 ISO.
+- `build-iso.sh` extracts the AppImage into the Debian Live filesystem before creating a bootable x86_64 ISO, so the live session does not have to unpack it at first boot.
 - `config/` contains the minimal X server packages and direct fullscreen Bat-os session startup. There is no desktop panel, window manager, or desktop login screen.
 
 The Linux app bridge now looks for Chromium/Chrome on Linux, uses XDG folders for local file actions, and discovers installed `.desktop` launcher entries. The browser keeps using its isolated Bat-os profile.
+
+Bat-os's local desktop commands and capability help work without cloud credentials. Open-ended Gemini replies and voice transcription require a Gemini API key entered from the AI status control; the key stays in the local Bat-os settings and is not included in the source or ISO. A live session stores settings in its temporary overlay, so they do not survive a reboot unless persistent storage is configured.
 
 ## Current boundary
 
@@ -26,4 +28,4 @@ bash build-app.sh
 sudo bash build-iso.sh
 ```
 
-The first command assembles and packages Bat-os. The second uses Debian `live-build` and writes the ISO under `build/`. The live session autologins on tty1, starts a minimal X server, runs the Bat-os boot animation, and opens the Bat-os interface fullscreen. It does not show a Debian desktop.
+The first command assembles and packages Bat-os. The second uses Debian `live-build` and writes the ISO under `build/`. The live boot selects Bat-os automatically, then the session autologins on tty1, starts a minimal X server, runs the Bat-os boot animation, and opens the Bat-os interface fullscreen. It does not show a Debian desktop or stop at a Debian boot menu.

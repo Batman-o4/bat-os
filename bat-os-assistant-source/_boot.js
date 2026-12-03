@@ -241,7 +241,13 @@ app.on('ready', async () => {
     if (!require("fs").existsSync(settings.cwd)) throw new Error("Configured cwd path does not exist.");
 
     // See #366
-    let cleanEnv = await require("shell-env")(settings.shell).catch(e => { throw e; });
+    // `shell-env` runs an interactive shell to inspect its environment. On a
+    // console-launched Linux desktop that child can stop while waiting for a
+    // controlling terminal, preventing the Bat-os window from ever opening.
+    // The live session already inherits the correct display and user PATH.
+    let cleanEnv = process.platform === "win32"
+        ? await require("shell-env")(settings.shell).catch(e => { throw e; })
+        : { ...process.env };
 
     Object.assign(cleanEnv, {
         TERM: "xterm-256color",

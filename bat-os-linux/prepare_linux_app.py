@@ -81,12 +81,18 @@ def main():
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest.update({"name": "bat-os", "productName": "Bat-os", "description": "Bat-os sci-fi desktop assistant"})
     manifest.setdefault("scripts", {})["build:linux"] = "electron-builder --linux AppImage --x64"
-    manifest["devDependencies"] = {**manifest.get("devDependencies", {}), "electron": "12.1.0", "electron-builder": "22.14.5"}
+    manifest["devDependencies"] = {
+        **manifest.get("devDependencies", {}),
+        "electron": "12.1.0",
+        "electron-builder": "22.14.5",
+        "@electron/rebuild": "3.7.2",
+    }
     manifest["build"] = {
         "appId": "com.batos.desktop",
         "productName": "Bat-os",
         "asar": True,
-        "npmRebuild": True,
+        "asarUnpack": ["**/*.node"],
+        "npmRebuild": False,
         "directories": {"output": "dist"},
         "linux": {"target": ["AppImage"], "category": "System", "synopsis": "Bat-os sci-fi desktop assistant"},
         "appImage": {"artifactName": "Bat-os-Linux-${arch}.${ext}"},
