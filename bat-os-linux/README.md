@@ -11,7 +11,11 @@ Bat-os boots on the Linux kernel and uses the kernel's scheduler, threading, mem
 
 The Linux app bridge now looks for Chromium/Chrome on Linux, uses XDG folders for local file actions, and discovers installed `.desktop` launcher entries. The browser keeps using its isolated Bat-os profile.
 
-Bat-os's local desktop commands and capability help work without cloud credentials. Open-ended Gemini replies and voice transcription require a Gemini API key entered from the AI status control; the key stays in the local Bat-os settings and is not included in the source or ISO. A live session stores settings in its temporary overlay, so they do not survive a reboot unless persistent storage is configured.
+Bat-os's local desktop commands and capability help work without cloud credentials. Open-ended Gemini replies and voice transcription require a Gemini API key entered from the AI status control; the app checks that the key can reach the selected Gemini model before marking the connection ready. The key stays in the local Bat-os settings and is not included in the source or ISO. A live session stores settings in its temporary overlay, so they do not survive a reboot unless persistent storage is configured.
+
+NetworkManager and Intel Wi-Fi firmware are included. Physical hardware uses its normal graphics acceleration. In a virtual machine, Bat-os switches to lighter charts and software rendering automatically; CPU-only QEMU emulation can still feel slow because it emulates the processor as well as the graphics.
+
+To join Wi-Fi on the live system, open the Terminal tab and run `nmtui`. NetworkManager stores the connection in the live session; a normal live boot forgets it at shutdown unless persistent storage is configured.
 
 ## Current boundary
 

@@ -5,4 +5,20 @@ if [ ! -x "$APP" ]; then
     echo "Bat-os application is missing: $APP" >&2
     exit 1
 fi
+if [ -z "${BATOS_LOW_RESOURCE+x}" ]; then
+    if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
+        BATOS_LOW_RESOURCE=1
+    else
+        BATOS_LOW_RESOURCE=0
+    fi
+fi
+if [ -z "${BATOS_SOFTWARE_RENDER+x}" ]; then
+    if command -v systemd-detect-virt >/dev/null 2>&1 && systemd-detect-virt --quiet; then
+        BATOS_SOFTWARE_RENDER=1
+    else
+        BATOS_SOFTWARE_RENDER=0
+    fi
+fi
+export BATOS_SOFTWARE_RENDER
+export BATOS_LOW_RESOURCE
 exec "$APP" "$@"

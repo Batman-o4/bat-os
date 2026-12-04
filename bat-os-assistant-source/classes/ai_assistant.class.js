@@ -169,7 +169,7 @@ class AIAssistant {
         this.keyDialog.innerHTML = `
             <section class="batos-key-panel" role="dialog" aria-modal="true" aria-labelledby="batosKeyTitle">
                 <header class="batos-key-head"><img src="assets/models/bat-logo.svg" alt=""/><div><small>BAT-OS // CLOUD SETUP</small><h2 id="batosKeyTitle">CONNECT GEMINI</h2></div><button type="button" class="batos-key-close" aria-label="Close">×</button></header>
-                <p class="batos-key-intro">A Gemini key enables open-ended AI replies, voice transcription, and assistant planning. Local desktop commands still work without one.</p>
+                <p class="batos-key-intro">A Google AI Studio key and an internet connection enable Gemini replies, voice transcription, and assistant planning. Local desktop commands still work without them.</p>
                 <form class="batos-key-form">
                     <label for="batosGeminiKey">GEMINI API KEY</label>
                     <input id="batosGeminiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your Google AI Studio key" required />
@@ -230,11 +230,12 @@ class AIAssistant {
         this.keyFeedback.classList.remove("error", "success");
         this.keyFeedback.textContent = "Saving locally and checking the Gemini connection…";
         this.setStatus("CHECKING GEMINI KEY", false);
+        const previousKey = this.apiKey;
         try {
-            this.persistApiKey(key);
             this.apiKey = key;
             const reply = await this.requestGemini([{ role: "user", content: "Reply with OK only." }]);
             if (Array.isArray(reply) || !String(reply || "").trim()) throw new Error("Gemini returned an empty check response.");
+            this.persistApiKey(key);
             this.setStatus("GEMINI CLOUD READY", true);
             this.keyFeedback.classList.add("success");
             this.keyFeedback.textContent = "Connected. The key is saved on this device.";
@@ -242,9 +243,10 @@ class AIAssistant {
             if (intro) intro.textContent = "Your cloud intelligence link is ready. Ask a question, explore an idea, or get help with your next task.";
             setTimeout(() => this.closeApiKeyDialog(), 650);
         } catch (error) {
+            this.apiKey = previousKey;
             this.setStatus("GEMINI CONNECTION ERROR", false);
             this.keyFeedback.classList.add("error");
-            this.keyFeedback.textContent = `The key was saved locally, but Gemini did not connect: ${String(error.message || "Connection failed").slice(0, 180)}. Check the key, internet connection, and API quota.`;
+            this.keyFeedback.textContent = `Gemini did not connect: ${String(error.message || "Connection failed").slice(0, 180)}. Check the key, internet connection, and API quota. Your previous saved key was kept.`;
         } finally {
             this.keySaveButton.disabled = false;
             this.keyRemoveButton.disabled = false;
@@ -757,10 +759,56 @@ class AIAssistant {
         } catch (_) { return ""; }
     }
 
+    requestGeminiModelInfo() {
+        return new Promise((resolve, reject) => {
+            const req = https.request({
+                hostname: "generativelanguage.googleapis.com",
+                port: 443,
+                path: `/v1beta/models/${encodeURIComponent(this.model)}`,
+                method: "GET",
+                headers: { "x-goog-api-key": this.apiKey }
+            }, response => {
+                let raw = "";
+                response.setEncoding("utf8");
+                response.on("data", chunk => { raw += chunk; });
+                response.on("end", () => {
+                    let body;
+                    try { body = JSON.parse(raw || "{}"); }
+                    catch (_) { return reject(new Error("Gemini returned an unreadable connection response.")); }
+                    if (response.statusCode >= 400) {
+                        const error = new Error(body.error?.message || `Gemini returned HTTP ${response.statusCode}`);
+                        error.statusCode = response.statusCode;
+                        return reject(error);
+                    }
+                    if (!body.supportedGenerationMethods?.includes("generateContent")) {
+                        return reject(new Error("This Gemini model is not enabled for text replies."));
+                    }
+                    resolve(body);
+                });
+            });
+            req.setTimeout(8000, () => req.destroy(new Error("Gemini connection check timed out.")));
+            req.on("error", reject);
+            req.end();
+        });
+    }
+
     async checkCore() {
-        this.setStatus(this.apiKey ? "GEMINI CLOUD READY" : "GEMINI KEY NEEDED", !!this.apiKey);
         const intro = this.parent.querySelector(".ai-intro-copy");
-        if (!this.apiKey && intro) intro.textContent = "Connect a Gemini key for open-ended AI replies. Local desktop commands still work; select the status above to connect.";
+        if (!this.apiKey) {
+            this.setStatus("GEMINI KEY NEEDED", false);
+            if (intro) intro.textContent = "Gemini needs an internet connection and a private Google AI Studio key. Select this status to connect; local desktop actions still work.";
+            return;
+        }
+
+        this.setStatus("CHECKING GEMINI", false);
+        try {
+            await this.requestGeminiModelInfo();
+            this.setStatus("GEMINI KEY VERIFIED", true);
+            if (intro) intro.textContent = "Gemini is connected. Ask a question, explore an idea, or get help with your next task.";
+        } catch (error) {
+            this.setStatus("GEMINI CONNECTION ERROR", false);
+            if (intro) intro.textContent = `Gemini could not connect: ${String(error.message || "Check your key and internet connection.").slice(0, 140)} Select this status to check your key.`;
+        }
     }
 
     setStatus(label, ready) {
@@ -1600,8 +1648,9 @@ class AIAssistant {
                 pendingTools = [];
             } else if (parsedTools.length) pendingTools = parsedTools;
             else if (!this.apiKey) {
-                const error = new Error("Gemini API key is missing from Bat-os user data. Desktop commands such as opening apps, folders, or a web search still run locally.");
+                const error = new Error("Gemini is not connected yet. Add your private Google AI Studio key in the connection window. Supported local desktop actions can still run without it.");
                 error.source = "gemini";
+                this.openApiKeyDialog();
                 throw error;
             } else {
                 usedGemini = true;
@@ -1724,7 +1773,7 @@ class AIAssistant {
             this.cancelled = false;
             this.browser.resetCancel();
             this.setBusy(false);
-            this.input.focus();
+            if (this.keyDialog.hidden) this.input.focus();
             this.scrollFeed();
         }
     }

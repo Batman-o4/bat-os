@@ -51,6 +51,7 @@ const lastWindowStateFile = path.join(settingsDir, "lastWindowState.json");
 
 // Load config
 window.settings = require(settingsFile);
+window.lowResourceMode = process.env.BATOS_LOW_RESOURCE === "1" || (process.platform !== "linux" && window.settings.lowResourceMode === true);
 window.shortcuts = require(shortcutsFile);
 window.lastWindowState = require(lastWindowStateFile);
 
@@ -368,6 +369,9 @@ async function initUI() {
     await _delay(400);
 
     greeter.remove();
+    // Keep the boot animation intact, then reduce the dashboard's continuous
+    // rendering work on low-memory live systems.
+    if (window.lowResourceMode) document.documentElement.classList.add("batos-low-resource");
 
     // Initialize modules
     window.mods = {};
@@ -428,24 +432,16 @@ async function initUI() {
             <pre id="terminal4"></pre>
         </div>`;
     window.aiAssistant = new AIAssistant("ai_assistant_panel");
-    window.term = {
-        1: new Terminal({
-            role: "client",
-            parentId: "terminal1",
-            port: window.settings.port || 3000
-        })
-    };
+    // Keep the shell and xterm out of the startup path. The terminal tab
+    // creates its PTY the first time it is opened.
+    window.term = { 1: { cwd: window.settings.cwd, oncwdchange: null } };
     window.currentTerm = 1;
     window.currentView = "assistant";
-    window.term[1].onprocesschange = p => {
-        document.getElementById("shell_tab1").innerHTML = `<p>TERMINAL - ${p}</p>`;
-    };
     window.keyboard.detach();
     // Prevent losing hardware keyboard focus on the terminal when using touch keyboard
     window.onmouseup = e => {
-        if (window.keyboard.linkedToTerm && window.term[window.currentTerm]) window.term[window.currentTerm].term.focus();
+        if (window.keyboard.linkedToTerm && window.term[window.currentTerm]?.term) window.term[window.currentTerm].term.focus();
     };
-    window.term[1].term.writeln("\033[1m"+`Bat-os terminal ready - Bat-os v${electron.remote.app.getVersion()}`+"\033[0m");
 
     await _delay(100);
 
@@ -504,7 +500,7 @@ window.focusShellTab = number => {
     document.getElementById("shell_tab"+number).setAttribute("class", "active");
     document.querySelectorAll("div#main_shell_innercontainer > pre").forEach(e => e.setAttribute("class", ""));
 
-    if (number === 1 && !window.term[number]) {
+    if (number === 1 && (!window.term[number] || !window.term[number].term)) {
         window.term[number] = new Terminal({ role: "client", parentId: "terminal1", port: window.settings.port || 3000 });
         window.term[number].onprocesschange = p => { document.getElementById("shell_tab1").innerHTML = `<p>TERMINAL - ${p}</p>`; };
         window.term[number].term.writeln("\033[1m"+`Bat-os terminal ready - Bat-os v${electron.remote.app.getVersion()}`+"\033[0m");
@@ -527,13 +523,13 @@ window.focusShellTab = number => {
         window.term[number].term.focus();
         window.term[number].resendCWD();
 
-        window.fsDisp.followTab();
+        window.fsDisp?.followTab();
     } else if (number === window.currentTerm && window.term[number]) {
         document.getElementById("terminal"+number).setAttribute("class", "active");
         window.term[number].fit();
         window.term[number].term.focus();
         window.term[number].resendCWD();
-        window.fsDisp.followTab();
+        window.fsDisp?.followTab();
     } else if (number > 0 && number <= 4 && window.term[number] !== null && typeof window.term[number] !== "object") {
         window.term[number] = null;
 
@@ -797,7 +793,7 @@ window.openSettings = async () => {
         window.keyboard.attach();
 
         // Focus back on the term
-        if (window.term[window.currentTerm]) window.term[window.currentTerm].term.focus();
+        if (window.term[window.currentTerm]?.term) window.term[window.currentTerm].term.focus();
     });
 };
 
@@ -936,7 +932,7 @@ window.openShortcutsHelp = () => {
         ]
     }, () => {
         window.keyboard.attach();
-        if (window.term[window.currentTerm]) window.term[window.currentTerm].term.focus();
+        if (window.term[window.currentTerm]?.term) window.term[window.currentTerm].term.focus();
     });
 
     let wrap1 = document.getElementById('shortcutsHelpAccordeon1');
@@ -954,11 +950,11 @@ window.openShortcutsHelp = () => {
 window.useAppShortcut = action => {
     switch(action) {
         case "COPY":
-            if (!window.term[window.currentTerm]) return false;
+            if (!window.term[window.currentTerm]?.clipboard) return false;
             window.term[window.currentTerm].clipboard.copy();
             return true;
         case "PASTE":
-            if (!window.term[window.currentTerm]) return false;
+            if (!window.term[window.currentTerm]?.clipboard) return false;
             window.term[window.currentTerm].clipboard.paste();
             return true;
         case "NEXT_TAB":
